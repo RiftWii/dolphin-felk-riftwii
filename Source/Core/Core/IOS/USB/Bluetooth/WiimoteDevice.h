@@ -69,7 +69,7 @@ public:
   // From CPU
   void ExecuteL2capCmd(u8* ptr, u32 size);
   // From Wiimote
-  void InterruptDataInputCallback(u8 hid_type, const u8* data, u32 size);
+  bool InterruptDataInputCallback(u8 hid_type, const u8* data, u32 size);
 
   bool EventConnectionAccept();
   bool EventConnectionRequest();

@@ -237,7 +237,7 @@ void BluetoothEmuDevice::IncDataPacket(u16 connection_handle)
 
 // Here we send ACL packets to CPU. They will consist of header + data.
 // The header is for example 07 00 41 00 which means size 0x0007 and channel 0x0041.
-void BluetoothEmuDevice::SendACLPacket(const bdaddr_t& source, const u8* data, u32 size)
+bool BluetoothEmuDevice::SendACLPacket(const bdaddr_t& source, const u8* data, u32 size)
 {
   const u16 connection_handle = GetConnectionHandle(source);
 
@@ -262,12 +262,11 @@ void BluetoothEmuDevice::SendACLPacket(const bdaddr_t& source, const u8* data, u
     GetEmulationKernel().EnqueueIPCReply(m_acl_endpoint->ios_request,
                                          sizeof(hci_acldata_hdr_t) + size);
     m_acl_endpoint.reset();
+    return true;
   }
-  else
-  {
-    DEBUG_LOG_FMT(IOS_WIIMOTE, "ACL endpoint not currently valid, queuing...");
-    m_acl_pool.Store(data, size, connection_handle);
-  }
+
+  DEBUG_LOG_FMT(IOS_WIIMOTE, "ACL endpoint not currently valid, queuing...");
+  return m_acl_pool.Store(data, size, connection_handle);
 }
 
 // These messages are sent from the Wii Remote to the game, for example RequestConnection()
@@ -399,13 +398,13 @@ void BluetoothEmuDevice::Update()
   SendEventNumberOfCompletedPackets();
 }
 
-void BluetoothEmuDevice::ACLPool::Store(const u8* data, const u16 size, const u16 conn_handle)
+bool BluetoothEmuDevice::ACLPool::Store(const u8* data, const u16 size, const u16 conn_handle)
 {
   if (m_queue.size() >= 100)
   {
     // Many simultaneous exchanges of ACL packets tend to cause the queue to fill up.
     ERROR_LOG_FMT(IOS_WIIMOTE, "ACL queue size reached 100 - current packet will be dropped!");
-    return;
+    return false;
   }
 
   DEBUG_ASSERT_MSG(IOS_WIIMOTE, size < ACL_PKT_SIZE, "ACL packet too large for pool");
@@ -416,6 +415,7 @@ void BluetoothEmuDevice::ACLPool::Store(const u8* data, const u16 size, const u1
   std::copy_n(data, size, packet.data);
   packet.size = size;
   packet.conn_handle = conn_handle;
+  return true;
 }
 
 void BluetoothEmuDevice::ACLPool::WriteToEndpoint(const USB::V0BulkMessage& endpoint)

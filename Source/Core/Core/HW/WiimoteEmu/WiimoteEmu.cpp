@@ -78,6 +78,8 @@ void Wiimote::Reset()
   // Wiimote starts in non-continuous CORE mode:
   m_reporting_mode = InputReportID::ReportCore;
   m_reporting_continuous = false;
+  m_last_data_report.clear();
+  m_host_buttons = {};
 
   m_speaker_mute = false;
 
@@ -601,12 +603,6 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
     return;
   }
 
-  if (InputReportID::ReportCore == m_reporting_mode && !m_reporting_continuous)
-  {
-    // TODO: we only need to send a report if the data changed when m_reporting_continuous is
-    // disabled. It's probably only sensible to check this with REPORT_CORE
-  }
-
   DataReportBuilder rpt_builder(m_reporting_mode);
 
   if (movie.IsPlayingInput() && movie.PlayWiimote(m_bt_device_index, rpt_builder,
@@ -682,8 +678,38 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
   movie.CheckWiimoteStatus(m_bt_device_index, rpt_builder, m_active_extension,
                            GetExtensionEncryptionKey());
 
+  // Without continuous reporting a real wiimote only sends data that changed.
+  // The halves of an interleaved report always differ from each other and how a real wiimote
+  // decides there is not documented, so those are always sent.
+  // Movies are recorded and played above, so they still hold one report per update.
+  const bool is_interleaved = InputReportID::ReportInterleave1 == m_reporting_mode ||
+                              InputReportID::ReportInterleave2 == m_reporting_mode;
+  const u8* const rpt_data = rpt_builder.GetDataPtr();
+  const u32 rpt_size = rpt_builder.GetDataSize();
+
+  if (!m_reporting_continuous && !is_interleaved &&
+      std::equal(m_last_data_report.begin(), m_last_data_report.end(), rpt_data,
+                 rpt_data + rpt_size))
+  {
+    // The same bytes can still be news: an ack, status or read reply may have shown the host
+    // a button press which has since been released.
+    const u16 button_changes = m_status.buttons.hex ^ m_host_buttons.hex;
+    if (!rpt_builder.HasCore() || (button_changes & ButtonData::BUTTON_MASK) == 0)
+      return;
+  }
+
   // Send the report:
-  InterruptDataInputCallback(rpt_builder.GetDataPtr(), rpt_builder.GetDataSize());
+  if (InterruptDataInputCallback(rpt_data, rpt_size))
+  {
+    m_last_data_report.assign(rpt_data, rpt_data + rpt_size);
+    if (rpt_builder.HasCore())
+      m_host_buttons = m_status.buttons;
+  }
+  else
+  {
+    // A real wiimote's radio link repeats lost packets, so try again with the newest data.
+    m_last_data_report.clear();
+  }
 
   // The interleaved reporting modes toggle back and forth:
   if (InputReportID::ReportInterleave1 == m_reporting_mode)
