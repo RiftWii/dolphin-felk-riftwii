@@ -34,12 +34,13 @@ void Wiimote::HandleReportMode(const OutputReportMode& dr)
     return;
   }
 
-  // TODO: A real wiimote sends a report immediately.
-  // even on REPORT_CORE and continuous off when the buttons haven't changed.
-  // But.. it is sent after the ACK
-
   m_reporting_continuous = dr.continuous;
   m_reporting_mode = dr.mode;
+
+  // A real wiimote sends a report right after a mode change (after the ACK), even without
+  // continuous reporting and with nothing changed. Forgetting the last report makes the next
+  // update send one.
+  m_last_data_report.clear();
 
   if (dr.ack)
     SendAck(OutputReportID::ReportMode, ErrorCode::Success);
@@ -140,7 +141,8 @@ void Wiimote::SendAck(OutputReportID rpt_id, ErrorCode error_code)
   ack.rpt_id = rpt_id;
   ack.error_code = error_code;
 
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  if (InterruptDataInputCallback(rpt.GetData(), rpt.GetSize()))
+    m_host_buttons = m_status.buttons;
 }
 
 void Wiimote::HandleExtensionSwap(ExtensionNumber desired_extension_number,
@@ -250,7 +252,8 @@ void Wiimote::HandleRequestStatus(const OutputReportRequestStatus&)
 
   TypedInputData<InputReportStatus> rpt(InputReportID::Status);
   rpt.payload = m_status;
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  if (InterruptDataInputCallback(rpt.GetData(), rpt.GetSize()))
+    m_host_buttons = m_status.buttons;
 }
 
 void Wiimote::HandleWriteData(const OutputReportWriteData& wd)
@@ -542,7 +545,8 @@ bool Wiimote::ProcessReadDataRequest()
 
   reply.error = static_cast<u8>(error_code);
 
-  InterruptDataInputCallback(rpt.GetData(), rpt.GetSize());
+  if (InterruptDataInputCallback(rpt.GetData(), rpt.GetSize()))
+    m_host_buttons = m_status.buttons;
 
   return true;
 }
@@ -557,6 +561,11 @@ void Wiimote::DoState(PointerWrap& p)
 
   p.Do(m_reporting_mode);
   p.Do(m_reporting_continuous);
+
+  // The last sent report is not saved, to keep the savestate format. The host may have last heard
+  // something else than the loaded state holds, so send the next report regardless.
+  if (p.IsReadMode())
+    m_last_data_report.clear();
 
   p.Do(m_speaker_mute);
 

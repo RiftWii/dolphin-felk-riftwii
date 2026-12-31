@@ -975,14 +975,14 @@ void WiimoteDevice::SendCommandToACL(u8 ident, u8 code, u8 command_length, u8* c
   m_host->SendACLPacket(GetBD(), data_frame, header->length + sizeof(l2cap_hdr_t));
 }
 
-void WiimoteDevice::InterruptDataInputCallback(u8 hid_type, const u8* data, u32 size)
+bool WiimoteDevice::InterruptDataInputCallback(u8 hid_type, const u8* data, u32 size)
 {
   const auto* const channel = FindChannelWithPSM(L2CAP_PSM_HID_INTR);
 
   if (!channel)
   {
     WARN_LOG_FMT(IOS_WIIMOTE, "Data callback with invalid L2CAP_PSM_HID_INTR channel.");
-    return;
+    return false;
   }
 
   struct DataFrame
@@ -1004,6 +1004,6 @@ void WiimoteDevice::InterruptDataInputCallback(u8 hid_type, const u8* data, u32 
   // This should never be a problem as l2cap requires a minimum MTU of 48 bytes.
   DEBUG_ASSERT(data_frame_size <= channel->remote_mtu);
 
-  m_host->SendACLPacket(GetBD(), reinterpret_cast<const u8*>(&data_frame), data_frame_size);
+  return m_host->SendACLPacket(GetBD(), reinterpret_cast<const u8*>(&data_frame), data_frame_size);
 }
 }  // namespace IOS::HLE

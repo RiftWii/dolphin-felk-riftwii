@@ -49,7 +49,8 @@ public:
   void Update() override;
 
   // Send ACL data back to Bluetooth stack
-  void SendACLPacket(const bdaddr_t& source, const u8* data, u32 size);
+  // Returns false if the packet was dropped.
+  bool SendACLPacket(const bdaddr_t& source, const u8* data, u32 size);
 
   // Returns true if controller is configured to see the connection request.
   bool RemoteConnect(WiimoteDevice&);
@@ -75,7 +76,8 @@ private:
   {
   public:
     explicit ACLPool(EmulationKernel& ios) : m_ios(ios), m_queue() {}
-    void Store(const u8* data, const u16 size, const u16 conn_handle);
+    // Returns false if the queue was full and the packet was dropped.
+    bool Store(const u8* data, const u16 size, const u16 conn_handle);
 
     void WriteToEndpoint(const USB::V0BulkMessage& endpoint);
 

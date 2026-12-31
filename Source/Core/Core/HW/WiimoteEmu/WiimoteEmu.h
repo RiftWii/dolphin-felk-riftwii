@@ -7,6 +7,7 @@
 #include <numeric>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "Common/Common.h"
 #include "Common/Config/Config.h"
@@ -334,6 +335,12 @@ private:
 
   WiimoteCommon::InputReportID m_reporting_mode;
   bool m_reporting_continuous;
+
+  // In non-continuous mode a data report is only sent when it tells the host something new.
+  // Empty (nothing sent yet, a new report mode, a dropped report): the next one always goes out.
+  std::vector<u8> m_last_data_report;
+  // Buttons last sent to the host in any report, not just in data reports.
+  WiimoteCommon::ButtonData m_host_buttons{};
 
   bool m_speaker_mute;
 

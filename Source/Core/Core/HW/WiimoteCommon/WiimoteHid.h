@@ -28,7 +28,7 @@ constexpr u8 HID_PARAM_OUTPUT = 2;
 class HIDWiimote
 {
 public:
-  using InterruptCallbackType = std::function<void(u8 hid_type, const u8* data, u32 size)>;
+  using InterruptCallbackType = std::function<bool(u8 hid_type, const u8* data, u32 size)>;
 
   virtual ~HIDWiimote() = default;
 
@@ -61,15 +61,16 @@ public:
   virtual ButtonData GetCurrentlyPressedButtons() = 0;
 
 protected:
-  void InterruptDataInputCallback(const u8* data, u32 size)
+  // These return false if the report was dropped and the host will never see it.
+  bool InterruptDataInputCallback(const u8* data, u32 size)
   {
-    InterruptCallback((WiimoteCommon::HID_TYPE_DATA << 4) | WiimoteCommon::HID_PARAM_INPUT, data,
-                      size);
+    return InterruptCallback((WiimoteCommon::HID_TYPE_DATA << 4) | WiimoteCommon::HID_PARAM_INPUT,
+                             data, size);
   }
 
-  void InterruptCallback(u8 hid_type, const u8* data, u32 size)
+  bool InterruptCallback(u8 hid_type, const u8* data, u32 size)
   {
-    m_callback(hid_type, data, size);
+    return m_callback(hid_type, data, size);
   }
 
 private:
