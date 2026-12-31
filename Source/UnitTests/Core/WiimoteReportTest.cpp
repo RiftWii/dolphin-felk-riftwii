@@ -94,6 +94,14 @@ protected:
 
   InputReportID LastReportID() const { return static_cast<InputReportID>(m_reports.back()[0]); }
 
+  // Core buttons follow the report ID in data reports and read replies alike.
+  bool IsAHeldInLastReport() const
+  {
+    ButtonData buttons{};
+    std::memcpy(&buttons.hex, &m_reports.back()[1], sizeof(buttons.hex));
+    return buttons.a != 0;
+  }
+
   std::string m_directory;
   std::string m_original_user_path;
   std::unique_ptr<WiimoteEmu::Wiimote> m_wiimote;
@@ -124,8 +132,10 @@ TEST_F(WiimoteReportTest, ButtonPressAndReleaseEachSendOne)
 
   m_state.buttons.a = 1;
   EXPECT_EQ(Update(10), 1u);
+  EXPECT_TRUE(IsAHeldInLastReport());
   m_state.buttons.a = 0;
   EXPECT_EQ(Update(10), 1u);
+  EXPECT_FALSE(IsAHeldInLastReport());
 }
 
 TEST_F(WiimoteReportTest, DroppedReleaseIsRetriedUntilAccepted)
@@ -134,6 +144,7 @@ TEST_F(WiimoteReportTest, DroppedReleaseIsRetriedUntilAccepted)
   Update();
   m_state.buttons.a = 1;
   Update();
+  EXPECT_TRUE(IsAHeldInLastReport());
 
   m_accept = false;
   m_state.buttons.a = 0;
@@ -141,6 +152,7 @@ TEST_F(WiimoteReportTest, DroppedReleaseIsRetriedUntilAccepted)
 
   m_accept = true;
   EXPECT_EQ(Update(10), 1u);
+  EXPECT_FALSE(IsAHeldInLastReport());
 }
 
 TEST_F(WiimoteReportTest, ReleaseIsSentAfterReadReplyCarryingItIsDropped)
@@ -152,6 +164,8 @@ TEST_F(WiimoteReportTest, ReleaseIsSentAfterReadReplyCarryingItIsDropped)
   ReadEeprom(48);
   m_state.buttons.a = 1;
   Update();
+  EXPECT_EQ(LastReportID(), InputReportID::ReadDataReply);
+  EXPECT_TRUE(IsAHeldInLastReport());
 
   m_accept = false;
   m_state.buttons.a = 0;
@@ -161,6 +175,7 @@ TEST_F(WiimoteReportTest, ReleaseIsSentAfterReadReplyCarryingItIsDropped)
   m_accept = true;
   EXPECT_EQ(Update(10), 1u);
   EXPECT_EQ(LastReportID(), InputReportID::ReportCore);
+  EXPECT_FALSE(IsAHeldInLastReport());
 }
 
 TEST_F(WiimoteReportTest, AccelerationOnlyMattersWhenReported)
@@ -209,11 +224,13 @@ TEST_F(WiimoteReportTest, ReleaseIsSentAfterPressSeenInReadReply)
   m_state.buttons.a = 1;
   EXPECT_EQ(Update(), 1u);
   EXPECT_EQ(LastReportID(), InputReportID::ReadDataReply);
+  EXPECT_TRUE(IsAHeldInLastReport());
 
   // The data report now equals the last one sent, but the host believes that A is held.
   m_state.buttons.a = 0;
   EXPECT_EQ(Update(10), 1u);
   EXPECT_EQ(LastReportID(), InputReportID::ReportCore);
+  EXPECT_FALSE(IsAHeldInLastReport());
 }
 
 TEST_F(WiimoteReportTest, InterleavedModeAlternatesEveryUpdate)

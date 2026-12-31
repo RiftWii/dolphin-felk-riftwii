@@ -681,13 +681,13 @@ void Wiimote::SendDataReport(const DesiredWiimoteState& target_state)
   // Without continuous reporting a real wiimote only sends data that changed.
   // The halves of an interleaved report always differ from each other and how a real wiimote
   // decides there is not documented, so those are always sent.
-  // Movies are recorded and played above, so they still hold one report per update.
+  // Movies expect one report per update, so nothing is held back while one is active.
   const bool is_interleaved = InputReportID::ReportInterleave1 == m_reporting_mode ||
                               InputReportID::ReportInterleave2 == m_reporting_mode;
   const u8* const rpt_data = rpt_builder.GetDataPtr();
   const u32 rpt_size = rpt_builder.GetDataSize();
 
-  if (!m_reporting_continuous && !is_interleaved &&
+  if (!m_reporting_continuous && !is_interleaved && !movie.IsMovieActive() &&
       std::equal(m_last_data_report.begin(), m_last_data_report.end(), rpt_data,
                  rpt_data + rpt_size))
   {
